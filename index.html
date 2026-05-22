@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自製刮刮樂</title>
+
+<style>
+body {
+  font-family: sans-serif;
+  margin: 0;
+  background: #f5f5f5;
+}
+
+.container {
+  padding: 16px;
+  max-width: 900px;
+  margin: auto;
+}
+
+.card {
+  background: white;
+  padding: 16px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+input, select, button {
+  width: 100%;
+  padding: 10px;
+  margin-top: 8px;
+}
+
+button {
+  background: #4caf50;
+  color: white;
+  border: none;
+  border-radius: 8px;
+}
+
+.grid {
+  display: grid;
+  gap: 8px;
+}
+
+.grid.portrait { grid-template-columns: repeat(5, 1fr); }
+.grid.landscape { grid-template-columns: repeat(10, 1fr); }
+
+.slot {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #ccc;
+}
+
+.slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  z-index: 2;
+}
+
+.winText {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+  pointer-events: none;
+  font-weight: bold;
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.num {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 12px;
+  font-weight: bold;
+  color: white;
+  text-shadow: 0 0 3px black;
+  z-index: 5;
+}
+
+.hidden { display: none; }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<!-- 🧠 編輯器 -->
+<div id="editor" class="card">
+<h2>自製刮刮樂編輯器</h2>
+
+洞數（10倍數）
+<input id="count" type="number" value="20" step="10">
+
+模式
+<select id="mode">
+  <option value="portrait">直向</option>
+  <option value="landscape">橫向</option>
+</select>
+
+獎品
+<input id="items" placeholder="100,200,蘋果,A,B,1">
+
+圖片
+<input id="images" type="file" multiple accept="image/*">
+
+<hr>
+
+🎉 中獎文字
+<input id="winText" value="中獎！">
+
+🎨 中獎文字顏色
+<input id="winColor" type="color" value="#ff0000">
+
+🔤 字體大小
+<input id="winSize" type="number" value="20">
+
+<button onclick="build()">生成刮刮樂</button>
+</div>
+
+<!-- 🎮 遊戲 -->
+<div id="game" class="card hidden">
+<h2>刮刮樂遊戲</h2>
+<div id="grid" class="grid"></div>
+<button onclick="reset()">返回編輯</button>
+</div>
+
+</div>
+
+<!-- 🔊 音效 -->
+<audio id="scratchSound"
+src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_5c8b8b5c1d.mp3?filename=scratch-1-110402.mp3"></audio>
+
+<script>
+
+let data = [];
+
+function build(){
+
+  let count = +document.getElementById('count').value;
+  let mode = document.getElementById('mode').value;
+  let items = document.getElementById('items').value.split(',');
+  let files = document.getElementById('images').files;
+
+  data = [];
+
+  for(let i=0;i<count;i++){
+    data.push({
+      text: items[i % items.length] || '',
+      img: files[i % files.length] ? URL.createObjectURL(files[i % files.length]) : null
+    });
+  }
+
+  document.getElementById('editor').classList.add('hidden');
+  document.getElementById('game').classList.remove('hidden');
+
+  render(mode);
+}
+
+function playSound(){
+  let s = document.getElementById("scratchSound");
+  s.currentTime = 0;
+  s.play();
+}
+
+function render(mode){
+
+  let grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  grid.className = 'grid ' + mode;
+
+  const colors = ["#ff4d4d","#4d79ff","#4dff88","#ffcc4d","#b84dff","#00c2ff"];
+
+  let winText = document.getElementById('winText').value;
+  let winColor = document.getElementById('winColor').value;
+  let winSize = document.getElementById('winSize').value;
+
+  data.forEach((d,i)=>{
+
+    let div = document.createElement('div');
+    div.className = 'slot';
+
+    // 🔢 編號
+    let num = document.createElement('div');
+    num.className = 'num';
+    num.innerText = i + 1;
+    div.appendChild(num);
+
+    // 🖼 圖片
+    if(d.img){
+      let img = document.createElement('img');
+      img.src = d.img;
+      div.appendChild(img);
+    }
+
+    // 📝 文字
+    let t = document.createElement('div');
+    t.className = 'text';
+    t.innerText = d.text;
+    div.appendChild(t);
+
+    // 🎉 中獎文字
+    let wt = document.createElement('div');
+    wt.className = 'winText';
+    wt.innerText = winText;
+    wt.style.color = winColor;
+    wt.style.fontSize = winSize + "px";
+    div.appendChild(wt);
+
+    // 🎨 刮層
+    let c = document.createElement('canvas');
+    c.width = 200;
+    c.height = 200;
+    div.appendChild(c);
+
+    let ctx = c.getContext('2d');
+
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fillRect(0,0,200,200);
+
+    let down = false;
+
+    function scratch(e){
+
+      if(!down) return;
+
+      playSound(); // 🔊 刮一下就有聲音
+
+      let r = c.getBoundingClientRect();
+      let x = (e.touches?e.touches[0].clientX:e.clientX)-r.left;
+      let y = (e.touches?e.touches[0].clientY:e.clientY)-r.top;
+
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.beginPath();
+      ctx.arc(x,y,16,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    c.addEventListener('mousedown',()=>down=true);
+    c.addEventListener('mouseup',()=>down=false);
+    c.addEventListener('mousemove',scratch);
+
+    c.addEventListener('touchstart',()=>down=true);
+    c.addEventListener('touchend',()=>down=false);
+    c.addEventListener('touchmove',scratch);
+
+    grid.appendChild(div);
+  });
+}
+
+function reset(){
+  document.getElementById('editor').classList.remove('hidden');
+  document.getElementById('game').classList.add('hidden');
+}
+
+</script>
+
+</body>
+</html>
